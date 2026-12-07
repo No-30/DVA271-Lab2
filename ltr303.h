@@ -1,7 +1,9 @@
-uint16 ltr303_read(uint16 reg) {
-    return 0;
-}
+#ifndef LTR303_H
+#define LTR303_H
+int32_t init(int adapter_nr);
+int32_t set_active(void);
+int32_t has_new_data(void);
+uint16_t sample_data_ch1(void);
+uint16_t sample_data_ch0(void);
 
-uint16 ltr303_read_light() {
-    return 0;
-}
+#endif //↑ ↑ ↓ ↓ ← → ← → B A (Start)
