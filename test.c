@@ -1,9 +1,16 @@
 #include "ltr303.h"
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <linux/i2c-dev.h>
+#include <linux/i2c.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <i2c/smbus.h>
 
-void main()
+int main()
 {
     init(1);
-    set_active();
 
     while (1)
     {
@@ -12,4 +19,5 @@ void main()
             // do something
         }
     }
+    return 0;
 }
