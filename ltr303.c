@@ -78,7 +78,6 @@ static uint16_t combine_bytes(uint8_t low, uint8_t high)
 // Läs båda och kombinera dem. UINT16_MAX tillsammans med errno != 0
 // betyder att en läsning misslyckades.
 static uint16_t sample_channel(uint8_t low_reg, uint8_t high_reg)
-static uint16_t sample_channel(uint8_t low_reg, uint8_t high_reg)
 {
     errno = 0;
     // low och high innehåller registervärdena, eller negativ felkod.
