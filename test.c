@@ -325,10 +325,20 @@ int main(void)
         
         ch0 = sample_data_ch0();
         ch1 = sample_data_ch1();
+        if(data_valid(ch0, ch1) < 0) {
+            perror("Läsning av CH0 eller CH1");
+            return 1;
+        }
 
         if(ch0 < 1000 || ch1 < 1000) {
             if(gain_code < 7) {
-                gain_code++;
+                if(gain_code == 4) {
+                    gain_code += 2;
+                }
+                else{
+                    gain_code++;
+                }
+                
                 set_gain(gain_code);
             }
         }

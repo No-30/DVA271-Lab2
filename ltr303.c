@@ -63,20 +63,21 @@ static int32_t update_bits(uint8_t reg, uint8_t mask, uint8_t shift,
         return current;
     }
 
-    uint8_t preserved_bits = (uint8_t)current & (uint8_t)~mask;
-    uint8_t setting_bits = (uint8_t)((setting << shift) & mask);
+    uint8_t preserved_bits = (uint8_t)current & (uint8_t)~mask; // Bevara de bitar som inte ska ändras. genom att AND:a med NOT-masken, sätts de bitar som ska ändras till 0 och de som ska bevaras till 1.
+    uint8_t setting_bits = (uint8_t)((setting << shift) & mask); // Flytta upp de nya bitarna till rätt position och maskera bort eventuella oönskade bitar. Genom att skifta vänster med shift, placeras de nya bitarna på rätt plats, och AND:a med masken säkerställer att endast de relevanta bitarna påverkas.
     return write_byte(reg, (uint8_t)(preserved_bits | setting_bits));
 }
 
 // LTR-303 skickar låg byte först; flytta upp high och lägg till low.
 static uint16_t combine_bytes(uint8_t low, uint8_t high)
 {
-    return (uint16_t)(((uint16_t)high << 8) | low);
+    return (uint16_t)(((uint16_t)high << 8) | low);//bitshifta vänster 8 steg och OR:a med low
 }
 
 // low_reg och high_reg är kanalens register för låg respektive hög byte.
 // Läs båda och kombinera dem. UINT16_MAX tillsammans med errno != 0
 // betyder att en läsning misslyckades.
+static uint16_t sample_channel(uint8_t low_reg, uint8_t high_reg)
 static uint16_t sample_channel(uint8_t low_reg, uint8_t high_reg)
 {
     errno = 0;
@@ -239,6 +240,33 @@ int32_t set_gain(uint8_t gain)
                        LTR303_ALS_GAIN_MASK, LTR303_ALS_GAIN_SHIFT, gain);
 }
 
+int32_t get_gain(void)
+{
+    int32_t gain_code = read_byte(LTR303_REG_ALS_CONTR);
+    if (gain_code < 0) {
+        return gain_code;
+    }
+
+    gain_code = (gain_code & LTR303_ALS_GAIN_MASK) >> LTR303_ALS_GAIN_SHIFT;
+    switch (gain_code) {
+        case 0:
+            return 1;
+        case 1:
+            return 2;
+        case 2:
+            return 4;
+        case 3:
+            return 8;
+        case 6:
+            return 48;
+        case 7:
+            return 96;
+        default:
+            errno = EINVAL;
+            return -errno;
+    }
+}
+
 int32_t has_new_data(void)
 {
     // status innehåller både data-ready- och data-invalid-bitarna.
@@ -249,6 +277,17 @@ int32_t has_new_data(void)
 
     return (status & LTR303_STATUS_DATA_READY) != 0 &&
            (status & LTR303_STATUS_DATA_INVALID) == 0;
+}
+
+int32_t data_valid(void)
+{
+    // status innehåller både data-ready- och data-invalid-bitarna.
+    int32_t status = read_byte(LTR303_REG_ALS_STATUS);
+    if (status < 0) {
+        return status;
+    }
+
+    return (status & LTR303_STATUS_DATA_INVALID) == 0;
 }
 
 uint16_t sample_data_ch1(void)
