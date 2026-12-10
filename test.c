@@ -249,7 +249,7 @@ int main(void)
         if(ch0 < 1000 || ch1 < 1000) {
             //printf("Låg ljusnivå, öka gain.\n");
             if(gain_code < 7) {
-                if(gain_code == 3 || gain_code == 4) {
+                if(gain_code == 4 || gain_code == 5) {
                     gain_code++;
                 }
                 gain_code++;
