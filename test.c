@@ -231,7 +231,7 @@ int main(void)
     uint8_t measurement_code = 3;
     uint8_t gain_code = 0;
 
-    while (1) {
+    /*while (1) {
         print_menu(integration_code, measurement_code, gain_code);
 
         // choice är menyvalet; input_status skiljer EOF från felaktig text.
@@ -318,6 +318,31 @@ int main(void)
         if (result < 0) {
             return 1;
         }
+    }*/
+    int16_t ch0, ch1;
+
+    while(1) {
+        
+        ch0 = sample_data_ch0();
+        ch1 = sample_data_ch1();
+
+
+        if(ch0 < 1000 || ch1 < 1000) {
+            if(gain_code < 7) {
+                gain_code++;
+                set_gain(gain_code);
+            }
+        }
+        else if(ch0 > 3000 || ch1 > 3000) {
+            if(gain_code > 0) {
+                gain_code--;
+                set_gain(gain_code);
+            }
+        }
+        if (show_sensor_data() < 0) {
+            return 1;
+        }
+        sleep(1);
     }
 
     return 0;
