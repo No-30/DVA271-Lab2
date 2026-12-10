@@ -249,7 +249,7 @@ int main(void)
         if(ch0 < 1000 || ch1 < 1000) {
             //printf("Låg ljusnivå, öka gain.\n");
             if(gain_code < 7) {
-                if(gain_code == 4) {
+                if(gain_code == 3) {
                     gain_code++;
                     printf("Gain ökas till 48x.\n");
                 }
@@ -260,7 +260,7 @@ int main(void)
         else if(ch0 > 3000 || ch1 > 3000) {
             //printf("Hög ljusnivå, minska gain.\n");
             if(gain_code > 0) {
-                if(gain_code == 5) {
+                if(gain_code == 6) {
                     gain_code--;
                     printf("Gain minskar till 8x.\n");
                 }
