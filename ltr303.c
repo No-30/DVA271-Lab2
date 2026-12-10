@@ -102,6 +102,7 @@ int32_t init(int adapter_nr)
         errno = EINVAL;
         return -errno;
     }
+    set_active();
 
     // device_path blir /dev/i2c-N; path_length kontrollerar att den ryms.
     char device_path[32];
