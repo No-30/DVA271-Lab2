@@ -254,14 +254,11 @@ int main(void)
         else if(ch0 > 3000 || ch1 > 3000) {
             printf("Hög ljusnivå, minska gain.\n");
         }
-        printf("CH0: %d, CH1: %d, Gain: %s\n", ch0, ch1, gain_names[gain_code]);
+        printf("CH0: %d, CH1: %d, Gain: %dx\n", ch0, ch1, gain_code);
         if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
             perror("Läsning av CH0 eller CH1");
             return 1;
         }
-        /*if (show_sensor_data() < 0) {
-            return 1;
-        }*/
         sleep(1);
     }
 
