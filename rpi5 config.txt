@@ -1,1 +1,0 @@
-gpioset gpiochip 4 17=1
