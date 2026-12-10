@@ -15,6 +15,7 @@
 static const uint8_t integration_codes[] = {1, 0, 4, 2, 5, 6, 7, 3};
 // De sex unika mättakterna, från 50 ms till 2 s.
 static const uint8_t measurement_codes[] = {0, 1, 2, 3, 4, 5};
+static const uint8_t gain_codes[] = {1, 2, 4, 8, 1, 1, 48, 96};
 
 // Indexet i tabellerna motsvarar kodvärdet i sensorns register.
 static const uint16_t integration_time_ms[8] = {
@@ -242,7 +243,14 @@ int main(void)
             return 1;
         }
 
+        
         gain_code = get_gain();
+        printf("CH0: %d, CH1: %d, Gain: %s \n", ch0, ch1, gain_names[gain_code]);
+        printf("CH0: %d, 1x: %d", ch0, ch0/gain_codes[gain_code]);
+        if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
+            perror("Läsning av CH0 eller CH1");
+            return 1;
+        }
 
         if(gain_code < 0) {
             perror("Läsning av gain");
@@ -269,12 +277,6 @@ int main(void)
                 gain_code--;
                 set_gain(gain_code);
             }
-        }
-        gain_code = get_gain();
-        printf("CH0: %d, CH1: %d, Gain: %s \n", ch0, ch1, gain_names[gain_code]);
-        if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
-            perror("Läsning av CH0 eller CH1");
-            return 1;
         }
         sleep(1);
     }
