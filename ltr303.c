@@ -95,20 +95,6 @@ static uint16_t sample_channel(uint8_t low_reg, uint8_t high_reg)
     return combine_bytes((uint8_t)low, (uint8_t)high);
 }
 
-// Samma grundinställningar används både vid start och efter reset.
-static int32_t configure_defaults(void)
-{
-    if (set_inactive() < 0 ||
-        set_integration_time(0) < 0 ||
-        set_measurement_rate(3) < 0 ||
-        set_gain(0) < 0 ||
-        set_active() < 0) {
-        return -errno;
-    }
-
-    return 0;
-}
-
 int32_t init(int adapter_nr)
 {
     // adapter_nr blir suffixet i enhetsnamnet, till exempel 1 -> i2c-1.
