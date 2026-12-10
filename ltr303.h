@@ -41,20 +41,6 @@ int32_t set_inactive(void);
 // om läget ändrades; ogiltigt värde eller I2C-fel ger -errno.
 int32_t set_state(int state);
 
-// Gör en mjukvaruåterställning och ställer sedan in standardvärdena
-// (100 ms integration, 500 ms mättakt, gain 1x) och aktiverar sensorn.
-int32_t reset_sensor(void);
-
-// time är sensorns registerkod 0..7, inte ett antal millisekunder.
-// Integrationstiden ändras utan att mättakten påverkas. Returnerar 0
-// om skrivningen lyckas och -errno om koden är ogiltig eller I2C fallerar.
-int32_t set_integration_time(uint8_t time);
-
-// time är sensorns registerkod 0..7, inte ett antal millisekunder.
-// Mättakten ändras utan att integrationstiden påverkas. Returnerar 0
-// om skrivningen lyckas och -errno om koden är ogiltig eller I2C fallerar.
-int32_t set_measurement_rate(uint8_t time);
-
 // gain är sensorns registerkod 0..7; övriga kontrollbitar bevaras.
 // Returnerar 0 vid lyckad skrivning eller -errno vid fel.
 int32_t set_gain(uint8_t gain);
@@ -63,7 +49,6 @@ int32_t set_gain(uint8_t gain);
 // mätvärden finns, 0 att de inte finns ännu och negativt värde ett I2C-fel
 // (-errno).
 int32_t has_new_data(void);
-
 
 //Returnerar 1 om senaste data är giltig, annars 0.
 int32_t data_valid(void);
