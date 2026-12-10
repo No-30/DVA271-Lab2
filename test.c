@@ -330,29 +330,17 @@ int main(void)
             return 1;
         }
 
+        gain_code = get_gain();
+
+        if(gain_code < 0) {
+            perror("Läsning av gain");
+            return 1;
+        }
         if(ch0 < 1000 || ch1 < 1000) {
-            if(gain_code < 7) {
-                if(gain_code == 4) {
-                    gain_code += 2;
-                }
-                else{
-                    gain_code++;
-                }
-                
-                set_gain(gain_code);
-            }
+            printf("Låg ljusnivå, öka gain.\n");
         }
         else if(ch0 > 3000 || ch1 > 3000) {
-            if(gain_code < 7) {
-                if(gain_code == 6) {
-                    gain_code -= 2;
-                }
-                else{
-                    gain_code--;
-                }
-                
-                set_gain(gain_code);
-            }
+            printf("Hög ljusnivå, minska gain.\n");
         }
         printf("CH0: %d, CH1: %d, Gain: %s\n", ch0, ch1, gain_names[gain_code]);
         if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
