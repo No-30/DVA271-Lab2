@@ -247,20 +247,10 @@ int32_t get_gain(void)
     }
 
     gain_code = (gain_code & LTR303_ALS_GAIN_MASK) >> LTR303_ALS_GAIN_SHIFT;
-    switch (gain_code) {
-        case 0:
-            return 1;
-        case 1:
-            return 2;
-        case 2:
-            return 4;
-        case 3:
-            return 8;
-        case 6:
-            return 48;
-        case 7:
-            return 96;
-        default:
+    if (gain_code == 0 || gain_code <= 7) {
+        return gain_code;
+    }
+    else {
             errno = EINVAL;
             return -errno;
     }

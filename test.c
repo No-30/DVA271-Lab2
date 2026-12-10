@@ -15,8 +15,6 @@
 static const uint8_t integration_codes[] = {1, 0, 4, 2, 5, 6, 7, 3};
 // De sex unika mättakterna, från 50 ms till 2 s.
 static const uint8_t measurement_codes[] = {0, 1, 2, 3, 4, 5};
-// Gain-koderna 4 och 5 är reserverade av sensorn och hoppas över i menyn.
-static const uint8_t gain_codes[] = {0, 1, 2, 3, 6, 7};
 
 // Indexet i tabellerna motsvarar kodvärdet i sensorns register.
 static const uint16_t integration_time_ms[8] = {
@@ -26,7 +24,7 @@ static const uint16_t measurement_rate_ms[8] = {
     50, 100, 200, 500, 1000, 2000, 2000, 2000
 };
 static const char *gain_names[8] = {
-    "1x", "2x", "4x", "8x", "reserverad", "reserverad", "48x", "96x"
+    "1x", "2x", "4x", "8x", "reserverad1", "reserverad2", "48x", "96x",
 };
 
 // Gemensam typ för funktioner som skriver en registerkod till sensorn.
@@ -249,12 +247,26 @@ int main(void)
             return 1;
         }
         if(ch0 < 1000 || ch1 < 1000) {
-            printf("Låg ljusnivå, öka gain.\n");
+            //printf("Låg ljusnivå, öka gain.\n");
+            if(gain_code < 7) {
+                if(gain_code == 4 || gain_code == 5) {
+                    gain_code++;
+                }
+                gain_code++;
+                set_gain(gain_code);
+            }
         }
         else if(ch0 > 3000 || ch1 > 3000) {
-            printf("Hög ljusnivå, minska gain.\n");
+            //printf("Hög ljusnivå, minska gain.\n");
+            if(gain_code > 0) {
+                if(gain_code == 5 || gain_code == 6) {
+                    gain_code--;
+                }
+                gain_code--;
+                set_gain(gain_code);
+            }
         }
-        printf("CH0: %d, CH1: %d, Gain: %dx\n", ch0, ch1, gain_code);
+        printf("CH0: %d, CH1: %d, Gain: %s\n", ch0, ch1, gain_names[gain_code]);
         if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
             perror("Läsning av CH0 eller CH1");
             return 1;
