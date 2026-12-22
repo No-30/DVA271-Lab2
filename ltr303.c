@@ -102,7 +102,6 @@ int32_t init(int adapter_nr)
         errno = EINVAL;
         return -errno;
     }
-    set_active();
 
     // device_path blir /dev/i2c-N; path_length kontrollerar att den ryms.
     char device_path[32];
@@ -133,17 +132,22 @@ int32_t init(int adapter_nr)
         return -errno;
     }
 
-    // Börja i standby och ställ standardvärden: 100 ms, 500 ms och gain 1x.
-    /*if (configure_defaults() < 0) {
-        // Behåll orsaken till felet när adaptern stängs efter misslyckad init.
+    // Skriv samma värde som i2cset -y N 0x29 0x80 0x01 efter adapteröppning.
+    if (write_byte(LTR303_REG_ALS_CONTR, 0x01) < 0) {
         int saved_errno = errno;
         close(i2c_fd);
         i2c_fd = -1;
         errno = saved_errno;
         return -errno;
-    }*/
+    }
 
-    set_gain(0);
+    if (set_gain(0) < 0) {
+        int saved_errno = errno;
+        close(i2c_fd);
+        i2c_fd = -1;
+        errno = saved_errno;
+        return -errno;
+    }
     return 0;
 }
 

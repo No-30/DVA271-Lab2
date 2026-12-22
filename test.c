@@ -93,7 +93,7 @@ static int show_sensor_data_continuously(uint8_t measurement_code)
 
 int main(void)
 {
-    /*// Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
+    // Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
     if (init(1) < 0) {
         perror("Initiering av LTR-303");
         return 1;
@@ -153,7 +153,7 @@ int main(void)
             }
         }
         sleep(1);
-    }*/
+    }
 
     
 
