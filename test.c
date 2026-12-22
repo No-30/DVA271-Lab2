@@ -248,7 +248,7 @@ int main(void)
             perror("Läsning av gain");
             return 1;
         }
-        if(ch0 < 1000 || ch1 < 1000) {
+        if(ch0 < 1000 && data_is_valid > 0) {
             //printf("Låg ljusnivå, öka gain.\n");
             if(gain_code < 7) {
                 if(gain_code == 3 || gain_code == 4) {
