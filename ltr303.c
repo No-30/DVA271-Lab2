@@ -183,51 +183,6 @@ int32_t set_state(int state)
     return -errno;
 }
 
-int32_t reset_sensor(void)
-{
-    if (set_inactive() < 0) {
-        return -errno;
-    }
-
-    // Bit 1 i ALS_CONTR startar sensorns mjukvaruåterställning.
-    if (update_bits(LTR303_REG_ALS_CONTR, LTR303_ALS_SW_RESET_MASK, 1, 1) < 0) {
-        return -errno;
-    }
-
-    // Ge sensorn tid att återgå till sitt startläge innan registren skrivs om.
-    struct timespec reset_delay = {.tv_sec = 0, .tv_nsec = 10000000L};
-    while (nanosleep(&reset_delay, &reset_delay) < 0) {
-        if (errno != EINTR) {
-            return -errno;
-        }
-    }
-
-    return configure_defaults();
-}
-
-int32_t set_integration_time(uint8_t time)
-{
-    if (time > 7) {
-        errno = EINVAL;
-        return -errno;
-    }
-
-    return update_bits(LTR303_REG_ALS_MEAS_RATE,
-                       LTR303_INTEGRATION_TIME_MASK,
-                       LTR303_INTEGRATION_TIME_SHIFT, time);
-}
-
-int32_t set_measurement_rate(uint8_t time)
-{
-    if (time > 7) {
-        errno = EINVAL;
-        return -errno;
-    }
-
-    return update_bits(LTR303_REG_ALS_MEAS_RATE,
-                       LTR303_MEAS_RATE_MASK, 0, time);
-}
-
 int32_t set_gain(uint8_t gain)
 {
     if (gain > 7) {
