@@ -343,8 +343,14 @@ int main(void)
             }
         }
         else if(ch0 > 3000 || ch1 > 3000) {
-            if(gain_code > 0) {
-                gain_code--;
+            if(gain_code < 7) {
+                if(gain_code == 6) {
+                    gain_code -= 2;
+                }
+                else{
+                    gain_code--;
+                }
+                
                 set_gain(gain_code);
             }
         }
