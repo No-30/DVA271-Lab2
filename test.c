@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 
 #include "ltr303.h"
 
@@ -11,18 +12,18 @@
 #include <sys/select.h>
 #include <unistd.h>
 #include <pthread.h>
-#include <unistd.h>
 #include <time.h>
 #include <stdatomic.h>
 #include <stdbool.h>
+#include <string.h>
+#include <sched.h>
+#include <errno.h>
 
-int data = 0;
+#define NS_PER_S 1000000000L
+#define PERIOD_NS 10000000L
+#define ITERATIONS 1000
 
-// Mutex som skyddar data
-pthread_mutex_t lock;
-
-// Flagga för att styra trådarna
-atomic_bool running = true;
+long latency[ITERATIONS];
 
 // Registerkoderna i ordning efter faktisk integrationstid, kortast först.
 static const uint8_t integration_codes[] = {1, 0, 4, 2, 5, 6, 7, 3};
@@ -104,50 +105,82 @@ static int show_sensor_data_continuously(uint8_t measurement_code)
     }
 }
 
-// Producenttråd
-void *producer_thread(void *arg) {
-    while (running) {
+// Lägg till nanosekunder till en tidpunkt
+void add_ns(struct timespec *t, long ns) {
+    t->tv_nsec += ns;
 
-        // Lås mutex
-        pthread_mutex_lock(&lock);
+    while (t->tv_nsec >= NS_PER_S) {
+        t->tv_nsec -= NS_PER_S;
+        t->tv_sec++;
+    }
+}
 
-        printf("Producer thread: producing new data\n");
+// Beräkna tidsskillnaden i nanosekunder
+long diff_ns(const struct timespec *a,
+             const struct timespec *b) {
+    return (a->tv_sec - b->tv_sec) * NS_PER_S
+         + (a->tv_nsec - b->tv_nsec);
+}
 
-        // Skapa ett slumpat värde mellan 1 och 10
-        data = 1 + (rand() % 10);
+// Skriv ut min, medel och max
+void print_results() {
+    long min = latency[0];
+    long max = latency[0];
+    double sum = 0;
 
-        // Lås upp mutex
-        pthread_mutex_unlock(&lock);
+    for (int i = 0; i < ITERATIONS; i++) {
+        if (latency[i] < min)
+            min = latency[i];
 
-        // Sov mellan 1 och 10 sekunder
-        sleep(1 + (rand() % 10));
+        if (latency[i] > max)
+            max = latency[i];
+
+        sum += latency[i];
+    }
+
+    printf("\nResultat:\n");
+    printf("Min:   %.2f us\n", min / 1000.0);
+    printf("Medel: %.2f us\n", sum / ITERATIONS / 1000.0);
+    printf("Max:   %.2f us\n", max / 1000.0);
+}
+
+// Periodisk tråd
+void *periodic_task(void *arg) {
+    int mode = *(int *)arg;
+
+    struct timespec next;
+    struct timespec now;
+
+    clock_gettime(CLOCK_MONOTONIC, &next);
+
+    for (int i = 0; i < ITERATIONS; i++) {
+
+        // Nästa planerade väckning
+        add_ns(&next, PERIOD_NS);
+
+        if (mode == 1) {
+            // Relativ väntan
+            usleep(10000);
+        } else {
+            // Absolut väntan
+            clock_nanosleep(
+                CLOCK_MONOTONIC,
+                TIMER_ABSTIME,
+                &next,
+                NULL
+            );
+        }
+
+        // Mät faktisk väckningstid
+        clock_gettime(CLOCK_MONOTONIC, &now);
+
+        latency[i] = diff_ns(&now, &next);
     }
 
     return NULL;
 }
 
-// Konsumenttråd
-void *consumer_thread(void *arg) {
-    while (running) {
-
-        // Lås mutex
-        pthread_mutex_lock(&lock);
-
-        // Läs och skriv ut delad data
-        printf("Consumer thread: data = %d\n", data);
-
-        // Lås upp mutex
-        pthread_mutex_unlock(&lock);
-
-        // Sov 1 sekund
-        sleep(1);
-    }
-
-    return NULL;
-}
-
-
-int main(void)
+int main(int argc, char *argv[])
 {
     /*// Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
     if (init(1) < 0) {
@@ -211,33 +244,83 @@ int main(void)
         sleep(1);
     }*/
 
-    pthread_t producer;
-    pthread_t consumer;
+    pthread_t thread;
+    pthread_attr_t attr;
 
-    // Starta slumpgeneratorn
-    srand(time(NULL));
+    int mode = 2;
+    int realtime = 0;
 
-    // Initiera mutex
-    pthread_mutex_init(&lock, NULL);
+    // Argument:
+    // 1 = usleep
+    // 2 = clock_nanosleep
+    // rt = SCHED_FIFO
 
-    // Skapa trådarna
-    pthread_create(&producer, NULL, producer_thread, NULL);
-    pthread_create(&consumer, NULL, consumer_thread, NULL);
+    if (argc > 1)
+        mode = atoi(argv[1]);
 
-    // Kör programmet i 30 sekunder
-    sleep(30);
+    if (argc > 2 && strcmp(argv[2], "rt") == 0)
+        realtime = 1;
 
-    // Be trådarna att avsluta
-    running = false;
+    if (mode != 1 && mode != 2) {
+        printf("Använd: %s 1|2 [rt]\n", argv[0]);
+        return 1;
+    }
 
-    // Vänta tills trådarna är klara
-    pthread_join(producer, NULL);
-    pthread_join(consumer, NULL);
+    printf("Startar mätning...\n");
 
-    // Ta bort mutex
-    pthread_mutex_destroy(&lock);
+    if (mode == 1)
+        printf("Metod: usleep\n");
+    else
+        printf("Metod: clock_nanosleep\n");
 
-    printf("Main done. Bye.\n");
+    if (realtime)
+        printf("Policy: SCHED_FIFO, prioritet 80\n");
+    else
+        printf("Policy: SCHED_OTHER\n");
+
+    pthread_attr_init(&attr);
+
+    if (realtime) {
+        struct sched_param param = {
+            .sched_priority = 80
+        };
+
+        pthread_attr_setinheritsched(
+            &attr,
+            PTHREAD_EXPLICIT_SCHED
+        );
+
+        pthread_attr_setschedpolicy(
+            &attr,
+            SCHED_FIFO
+        );
+
+        pthread_attr_setschedparam(
+            &attr,
+            &param
+        );
+    }
+
+    int err = pthread_create(
+        &thread,
+        &attr,
+        periodic_task,
+        &mode
+    );
+
+    if (err != 0) {
+        printf("pthread_create: %s\n", strerror(err));
+        pthread_attr_destroy(&attr);
+        return 1;
+    }
+
+    pthread_attr_destroy(&attr);
+
+    pthread_join(thread, NULL);
+
+    print_results();
+
+    printf("\nMain done. Bye.\n");
 
     return 0;
 }

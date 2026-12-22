@@ -1,15 +1,18 @@
-CC = gcc
-CFLAGS = -Wall -Wextra -std=c11 -pthread
-LIBS = -li2c
+CC := gcc
+CFLAGS := -Wall -Wextra -std=c11
+CPPFLAGS :=
+LDLIBS := -pthread -li2c
 
-TARGET = test
+TARGET := test
+SRC := test.c ltr303.c thread.c
+HEADERS := ltr303.h thread.h
 
-SRC = test.c ltr303.c thread.c
+.PHONY: all clean run
 
 all: $(TARGET)
 
-$(TARGET): $(SRC)
-	$(CC) $(CFLAGS) $(SRC) -o $(TARGET) $(LIBS)
+$(TARGET): $(SRC) $(HEADERS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SRC) -o $@ $(LDLIBS)
 
 clean:
 	rm -f $(TARGET)
