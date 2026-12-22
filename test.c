@@ -13,8 +13,16 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <time.h>
+#include <stdatomic.h>
+#include <stdbool.h>
 
-#define NUM_THREADS 10
+int data = 0;
+
+// Mutex som skyddar data
+pthread_mutex_t lock;
+
+// Flagga för att styra trådarna
+atomic_bool running = true;
 
 // Registerkoderna i ordning efter faktisk integrationstid, kortast först.
 static const uint8_t integration_codes[] = {1, 0, 4, 2, 5, 6, 7, 3};
@@ -96,25 +104,42 @@ static int show_sensor_data_continuously(uint8_t measurement_code)
     }
 }
 
-// Funktion som körs av de 10 trådarna
-void *thread_function(void *arg) {
-    int id = *(int *)arg;
+// Producenttråd
+void *producer_thread(void *arg) {
+    while (running) {
 
-    printf("Hello from thread %d!\n", id);
+        // Lås mutex
+        pthread_mutex_lock(&lock);
 
-    // Slumpad väntetid mellan 1 och 10 sekunder
-    int sleep_time = 1 + (rand() % 10);
-    sleep(sleep_time);
+        printf("Producer thread: producing new data\n");
 
-    printf("Bye from thread %d.\n", id);
+        // Skapa ett slumpat värde mellan 1 och 10
+        data = 1 + (rand() % 10);
+
+        // Lås upp mutex
+        pthread_mutex_unlock(&lock);
+
+        // Sov mellan 1 och 10 sekunder
+        sleep(1 + (rand() % 10));
+    }
 
     return NULL;
 }
 
-// Funktion för ping-tråden
-void *ping_thread_function(void *arg) {
-    while (1) {
-        printf("Ping thread...\n");
+// Konsumenttråd
+void *consumer_thread(void *arg) {
+    while (running) {
+
+        // Lås mutex
+        pthread_mutex_lock(&lock);
+
+        // Läs och skriv ut delad data
+        printf("Consumer thread: data = %d\n", data);
+
+        // Lås upp mutex
+        pthread_mutex_unlock(&lock);
+
+        // Sov 1 sekund
         sleep(1);
     }
 
@@ -124,15 +149,6 @@ void *ping_thread_function(void *arg) {
 
 int main(void)
 {
-    pthread_t threads[NUM_THREADS];
-    pthread_t ping_thread;
-
-    int ids[NUM_THREADS];
-
-    // Starta slumpgeneratorn
-    srand(time(NULL));
-
-    printf("Hello from main!\n");
     /*// Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
     if (init(1) < 0) {
         perror("Initiering av LTR-303");
@@ -195,39 +211,33 @@ int main(void)
         sleep(1);
     }*/
 
-    // Skapa 10 trådar
-    for (int i = 0; i < NUM_THREADS; i++) {
-        ids[i] = i + 1;
+    pthread_t producer;
+    pthread_t consumer;
 
-        pthread_create(
-            &threads[i],
-            NULL,
-            thread_function,
-            &ids[i]
-        );
-    }
+    // Starta slumpgeneratorn
+    srand(time(NULL));
 
-    // Skapa ping-tråden
-    pthread_create(
-        &ping_thread,
-        NULL,
-        ping_thread_function,
-        NULL
-    );
+    // Initiera mutex
+    pthread_mutex_init(&lock, NULL);
 
-    // Vänta tills alla 10 trådar är klara
-    for (int i = 0; i < NUM_THREADS; i++) {
-        pthread_join(threads[i], NULL);
-    }
+    // Skapa trådarna
+    pthread_create(&producer, NULL, producer_thread, NULL);
+    pthread_create(&consumer, NULL, consumer_thread, NULL);
 
-    // Avsluta ping-tråden
-    pthread_cancel(ping_thread);
+    // Kör programmet i 30 sekunder
+    sleep(30);
 
-    // Vänta tills ping-tråden har avslutats
-    pthread_join(ping_thread, NULL);
+    // Be trådarna att avsluta
+    running = false;
+
+    // Vänta tills trådarna är klara
+    pthread_join(producer, NULL);
+    pthread_join(consumer, NULL);
+
+    // Ta bort mutex
+    pthread_mutex_destroy(&lock);
 
     printf("Main done. Bye.\n");
-    
 
     return 0;
 }
