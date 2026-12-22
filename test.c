@@ -28,131 +28,6 @@ static const char *gain_names[8] = {
     "1x", "2x", "4x", "8x", "reserverad1", "reserverad2", "48x", "96x",
 };
 
-// Gemensam typ för funktioner som skriver en registerkod till sensorn.
-typedef int32_t (*setting_writer)(uint8_t);
-
-// Skriver ut nuvarande koder och de val som användaren kan göra.
-static void print_menu(uint8_t integration_code, uint8_t measurement_code,
-                       uint8_t gain_code)
-{
-    printf("\nLTR-303 - aktuella inställningar\n");
-    printf("Integrationstid: %u ms (kod %u)\n",
-           (unsigned)integration_time_ms[integration_code],
-           (unsigned)integration_code);
-    printf("Mättakt: %u ms (kod %u)\n",
-           (unsigned)measurement_rate_ms[measurement_code],
-           (unsigned)measurement_code);
-    printf("Gain: %s (kod %u)\n", gain_names[gain_code], (unsigned)gain_code);
-    puts("\n1. Visa ljusdata (CH0/CH1)");
-    puts("2. Öka integrationstiden");
-    puts("3. Minska integrationstiden");
-    puts("4. Öka mättakten");
-    puts("5. Minska mättakten");
-    puts("6. Öka gain");
-    puts("7. Minska gain");
-    puts("8. Visa ljusdatan kontinuerligt");
-    puts("9. Återställ sensorn till standardinställningar");
-    puts("0. Avsluta");
-    printf("Val: ");
-    fflush(stdout);
-}
-
-// Läser ett helt menyval och sparar det via choice. Returnerar 1 vid giltig
-// inmatning, 0 vid EOF och -1 om raden inte innehåller ett heltal.
-static int read_menu_choice(long *choice)
-{
-    // En buffert behövs eftersom användaren skriver in valet som en textrad.
-    char input[64];
-    if (fgets(input, sizeof(input), stdin) == NULL) {
-        return 0;
-    }
-
-    // strtol lämnar end vid första tecknet som inte ingår i heltalet.
-    char *end;
-    errno = 0;
-    long parsed = strtol(input, &end, 10);
-    while (isspace((unsigned char)*end)) {
-        ++end;
-    }
-    if (errno == ERANGE || end == input || *end != '\0') {
-        return -1;
-    }
-
-    *choice = parsed;
-    return 1;
-}
-
-// Letar upp nästa kod efter current. direction är +1 eller -1; codes anger
-// ordningen och next får den nya koden. Returnerar 0 vid gränsen och -1
-// om current inte finns bland de tillåtna koderna.
-static int next_code(uint8_t current, const uint8_t *codes, size_t count,
-                     int direction, uint8_t *next)
-{
-    // index är kodens plats i den sorterade listan.
-    for (size_t index = 0; index < count; ++index) {
-        if (codes[index] == current) {
-            // Räkna ut var nästa kod ligger, utan att gå utanför listan.
-            long next_index = (long)index + direction;
-            if (next_index < 0 || (size_t)next_index >= count) {
-                return 0;
-            }
-            *next = codes[next_index];
-            return 1;
-        }
-    }
-    return -1;
-}
-
-// Ändrar en inställning ett steg i codes. För tider kontrolleras att
-// mättakten inte blir kortare än integrationstiden; NULL-pekare betyder
-// att inställningen inte påverkar tiderna (gain).
-// write_setting skriver den nya koden. Returnerar -1 om skrivningen eller
-// den aktuella inställningen är felaktig, annars 0.
-static int adjust_setting(const char *name, uint8_t *current_code,
-                          const uint8_t *codes, size_t code_count,
-                          int direction, setting_writer write_setting,
-                          uint8_t *integration_code,
-                          uint8_t *measurement_code)
-{
-    // requested_code blir nästa kod först efter att gränserna kontrollerats.
-    uint8_t requested_code;
-    int step = next_code(*current_code, codes, code_count, direction,
-                         &requested_code);
-    if (step == 0) {
-        printf("%s är redan vid gränsen.\n", name);
-        return 0;
-    }
-    if (step < 0) {
-        fprintf(stderr, "Ogiltig aktuell kod för %s.\n", name);
-        return -1;
-    }
-
-    if (integration_code != NULL && measurement_code != NULL) {
-        // Beräkna den tänkta kombinationen innan något skrivs till sensorn.
-        uint8_t new_integration = current_code == integration_code
-                                      ? requested_code
-                                      : *integration_code;
-        uint8_t new_measurement = current_code == measurement_code
-                                      ? requested_code
-                                      : *measurement_code;
-        if (measurement_rate_ms[new_measurement] <
-            integration_time_ms[new_integration]) {
-            printf("Mättakten måste vara minst %u ms.\n",
-                   (unsigned)integration_time_ms[new_integration]);
-            return 0;
-        }
-    }
-
-    if (write_setting(requested_code) < 0) {
-        perror(name);
-        return -1;
-    }
-
-    *current_code = requested_code;
-    printf("%s ändrad till kod %u.\n", name, (unsigned)requested_code);
-    return 0;
-}
-
 // Returnerar 0 om båda kanalerna kunde läsas, annars -1.
 static int show_sensor_data(void)
 {
@@ -218,7 +93,7 @@ static int show_sensor_data_continuously(uint8_t measurement_code)
 
 int main(void)
 {
-    // Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
+    /*// Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
     if (init(1) < 0) {
         perror("Initiering av LTR-303");
         return 1;
@@ -278,7 +153,9 @@ int main(void)
             }
         }
         sleep(1);
-    }
+    }*/
+
+    
 
     return 0;
 }
