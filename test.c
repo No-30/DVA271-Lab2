@@ -1,326 +1,230 @@
-#define _POSIX_C_SOURCE 200809L
 #define _GNU_SOURCE
+#define _POSIX_C_SOURCE 200809L
 
 #include "ltr303.h"
+#include "thread.h"
 
-#include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
-#include <stddef.h>
+#include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/select.h>
-#include <unistd.h>
-#include <pthread.h>
-#include <time.h>
-#include <stdatomic.h>
-#include <stdbool.h>
 #include <string.h>
-#include <sched.h>
-#include <errno.h>
+#include <unistd.h>
 
-#define NS_PER_S 1000000000L
-#define PERIOD_NS 10000000L
-#define ITERATIONS 1000
-
-long latency[ITERATIONS];
-
-// Registerkoderna i ordning efter faktisk integrationstid, kortast först.
-static const uint8_t integration_codes[] = {1, 0, 4, 2, 5, 6, 7, 3};
-// De sex unika mättakterna, från 50 ms till 2 s.
-static const uint8_t measurement_codes[] = {0, 1, 2, 3, 4, 5};
-static const uint8_t gain_codes[] = {1, 2, 4, 8, 1, 1, 48, 96};
-
-// Indexet i tabellerna motsvarar kodvärdet i sensorns register.
-static const uint16_t integration_time_ms[8] = {
-    100, 50, 200, 400, 150, 250, 300, 350
-};
-static const uint16_t measurement_rate_ms[8] = {
-    50, 100, 200, 500, 1000, 2000, 2000, 2000
-};
-static const char *gain_names[8] = {
-    "1x", "2x", "4x", "8x", "reserverad1", "reserverad2", "48x", "96x",
-};
-
-// Returnerar 0 om båda kanalerna kunde läsas, annars -1.
-static int show_sensor_data(void)
+// Tar bort mellanslag och tabbar i början av texten.
+static char *skip_spaces(char *text)
 {
-    // Båda kanalerna är råa 16-bitars värden; de är inte omräknade till lux.
-    uint16_t ch0 = sample_data_ch0();
-    if (errno != 0) {
-        perror("Läsning av CH0");
-        return -1;
+    while (*text == ' ' || *text == '\t') {
+        text++;
     }
-
-    uint16_t ch1 = sample_data_ch1();
-    if (errno != 0) {
-        perror("Läsning av CH1");
-        return -1;
-    }
-
-    printf("CH0 (synligt ljus + IR): %" PRIu16
-           "   CH1 (IR): %" PRIu16 "\n", ch0, ch1);
-    return 0;
+    return text;
 }
 
-// Visar ett mätvärde per mättakt. select() väntar på Enter under tiden,
-// så användaren kan återvända till menyn utan att stoppa programmet.
-// Returnerar 0 vid Enter/EOF och -1 vid läsfel.
-static int show_sensor_data_continuously(uint8_t measurement_code)
+// Översätter gain-värdet som användaren skriver till sensorns registerkod.
+static int gain_factor_to_code(long factor, uint8_t *code)
 {
-    puts("Visar ljusdatan. Tryck Enter för att återgå till menyn.");
+    switch (factor) {
+    case 1:  *code = 0; return 0;
+    case 2:  *code = 1; return 0;
+    case 4:  *code = 2; return 0;
+    case 8:  *code = 3; return 0;
+    case 48: *code = 6; return 0;
+    case 96: *code = 7; return 0;
+    default: return -1;
+    }
+}
 
-    while (1) {
-        if (show_sensor_data() < 0) {
-            return -1;
+// Tolkar ett kommando som användaren har skrivit.
+static void handle_command(char *line)
+{
+    // Hoppa över eventuella mellanslag innan kommandot börjar.
+    char *cursor = skip_spaces(line);
+    if (*cursor == '\0') {
+        return;
+    }
+
+    // q avslutar programmet, men bara om det inte står extra text efter q.
+    if (*cursor == 'q' || *cursor == 'Q') {
+        if (*skip_spaces(cursor + 1) == '\0') {
+            workers_request_stop();
+        } else {
+            puts("Ogiltigt kommando. Använd g <gain> eller q.");
+        }
+        return;
+    }
+
+    // Om kommandot inte börjar med g är det okänt.
+    if (*cursor != 'g' && *cursor != 'G') {
+        puts("Okänt kommando. Använd g <gain> eller q.");
+        return;
+    }
+
+    // Läs talet som står efter g.
+    cursor = skip_spaces(cursor + 1);
+    errno = 0;
+    char *end = NULL;
+    long factor = strtol(cursor, &end, 10);
+    // cursor == end betyder att ingen siffra lästes och ERANGE betyder för stort/litet tal.
+    if (cursor == end || errno == ERANGE) {
+        puts("Ogiltig gain. Tillåtna värden: 1, 2, 4, 8, 48, 96.");
+        return;
+    }
+
+    // Kontrollera att inget extra står efter talet och att gain-värdet stöds.
+    uint8_t gain_code;
+    if (*skip_spaces(end) != '\0' ||
+        gain_factor_to_code(factor, &gain_code) != 0) {
+        puts("Ogiltig gain. Tillåtna värden: 1, 2, 4, 8, 48, 96.");
+        return;
+    }
+
+    // Skicka den nya gain-koden till trådarna och skriv ut det faktiska värdet.
+    int32_t actual_gain;
+    int error_number = workers_set_gain(gain_code, &actual_gain);
+    if (error_number == 0) {
+        printf("Gain inställd till %" PRId32 "x.\n", actual_gain);
+    } else if (error_number != ECANCELED) {
+        fprintf(stderr, "Kunde inte ändra gain: %s\n",
+                strerror(error_number));
+    }
+}
+
+// Läser kommandon från tangentbordet tills programmet ska avslutas.
+static int read_commands(void)
+{
+    char line[128];
+    size_t length = 0;
+    bool too_long = false;
+    bool prompt_needed = true;
+
+    while (!workers_stopping()) {
+        // Skriv kommandoprompten på nytt efter att ett kommando har lästs.
+        if (prompt_needed) {
+            fputs("Kommando (g <gain>, q): ", stdout);
+            fflush(stdout);
+            prompt_needed = false;
         }
 
-        // Välj väntetid utifrån den mättakt som sensorn använder just nu.
-        uint16_t interval_ms = measurement_rate_ms[measurement_code];
-        struct timeval timeout = {
-            .tv_sec = interval_ms / 1000,
-            .tv_usec = (interval_ms % 1000) * 1000
-        };
-        // select() bevakar tangentbordet medan nästa mätning väntar.
-        fd_set input;
-        FD_ZERO(&input);
-        FD_SET(STDIN_FILENO, &input);
-
-        int input_ready = select(STDIN_FILENO + 1, &input, NULL, NULL, &timeout);
-        if (input_ready < 0) {
+        // Vänta högst 250 ms på input så att loopen regelbundet kan kontrollera stoppsignalen.
+        struct pollfd input = { .fd = STDIN_FILENO, .events = POLLIN };
+        int ready = poll(&input, 1, 250);
+        if (ready < 0) {
+            // Ett avbrutet anrop görs om igen.
             if (errno == EINTR) {
                 continue;
             }
-            perror("Väntan på nästa mätning");
+            perror("poll");
             return -1;
         }
-        if (input_ready > 0) {
-            // Läs raden som väckte select() och gå tillbaka till huvudmenyn.
-            char line[64];
-            if (fgets(line, sizeof(line), stdin) == NULL) {
-                return 0;
-            }
-            return 0;
+        // Ingen input än, fortsätt vänta.
+        if (ready == 0) {
+            continue;
         }
-    }
-}
 
-// Lägg till nanosekunder till en tidpunkt
-void add_ns(struct timespec *t, long ns) {
-    t->tv_nsec += ns;
+        char character;
+        ssize_t bytes_read = read(STDIN_FILENO, &character, 1);
+        if (bytes_read < 0) {
+            // Ett avbrutet läsanrop görs om igen.
+            if (errno == EINTR) {
+                continue;
+            }
+            perror("read");
+            return -1;
+        }
+        // EOF betyder att stdin har stängts.
+        if (bytes_read == 0) {
+            break;
+        }
+        // Vagnretur ignoreras eftersom newline används som radslut.
+        if (character == '\r') {
+            continue;
+        }
+        if (character != '\n') {
+            if (length < sizeof(line) - 1) {
+                line[length++] = character;
+            } else {
+                // Kommandot är för stort för line-bufferten.
+                too_long = true;
+            }
+            continue;
+        }
 
-    while (t->tv_nsec >= NS_PER_S) {
-        t->tv_nsec -= NS_PER_S;
-        t->tv_sec++;
-    }
-}
-
-// Beräkna tidsskillnaden i nanosekunder
-long diff_ns(const struct timespec *a,
-             const struct timespec *b) {
-    return (a->tv_sec - b->tv_sec) * NS_PER_S
-         + (a->tv_nsec - b->tv_nsec);
-}
-
-// Skriv ut min, medel och max
-void print_results() {
-    long min = latency[0];
-    long max = latency[0];
-    double sum = 0;
-
-    for (int i = 0; i < ITERATIONS; i++) {
-        if (latency[i] < min)
-            min = latency[i];
-
-        if (latency[i] > max)
-            max = latency[i];
-
-        sum += latency[i];
-    }
-
-    printf("\nResultat:\n");
-    printf("Min:   %.2f us\n", min / 1000.0);
-    printf("Medel: %.2f us\n", sum / ITERATIONS / 1000.0);
-    printf("Max:   %.2f us\n", max / 1000.0);
-}
-
-// Periodisk tråd
-void *periodic_task(void *arg) {
-    int mode = *(int *)arg;
-
-    struct timespec next;
-    struct timespec now;
-
-    clock_gettime(CLOCK_MONOTONIC, &next);
-
-    for (int i = 0; i < ITERATIONS; i++) {
-
-        // Nästa planerade väckning
-        add_ns(&next, PERIOD_NS);
-
-        if (mode == 1) {
-            // Relativ väntan
-            usleep(10000);
+        // Bara kör kommandot om det fick plats i bufferten.
+        if (too_long) {
+            puts("\nKommandot är för långt.");
         } else {
-            // Absolut väntan
-            clock_nanosleep(
-                CLOCK_MONOTONIC,
-                TIMER_ABSTIME,
-                &next,
-                NULL
-            );
+            line[length] = '\0';
+            handle_command(line);
         }
-
-        // Mät faktisk väckningstid
-        clock_gettime(CLOCK_MONOTONIC, &now);
-
-        latency[i] = diff_ns(&now, &next);
+        length = 0;
+        too_long = false;
+        prompt_needed = true;
     }
-
-    return NULL;
-}
-
-int main(int argc, char *argv[])
-{
-    /*// Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
-    if (init(1) < 0) {
-        perror("Initiering av LTR-303");
-        return 1;
-    }
-
-    // Håll reda på de senast skrivna koderna så menyn kan visa och ändra dem.
-    // Standardvärdena motsvarar 100 ms, 500 ms och gain 1x.
-    uint8_t integration_code = 0;
-    uint8_t measurement_code = 3;
-    uint8_t gain_code = 0;
-
-    int16_t ch0, ch1;
-    int32_t data_is_valid = 0;
-
-    while(1) {
-        
-        ch0 = sample_data_ch0();
-        ch1 = sample_data_ch1();
-        data_is_valid = data_valid();
-        if(data_is_valid < 0) {
-            perror("Läsning av CH0 eller CH1");
-            return 1;
-        }
-
-        
-        gain_code = get_gain();
-        printf("CH0: %d, CH1: %d, Gain: %s \nCH0: %d, 1x: %d\n\n", ch0, ch1, gain_names[gain_code], ch0, ch0/gain_codes[gain_code]);
-        if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
-            perror("Läsning av CH0 eller CH1");
-            return 1;
-        }
-
-        if(gain_code < 0) {
-            perror("Läsning av gain");
-            return 1;
-        }
-        if(ch0 < 1000 && data_is_valid > 0) {
-            //printf("Låg ljusnivå, öka gain.\n");
-            if(gain_code < 7) {
-                if(gain_code == 3 || gain_code == 4) {
-                    gain_code+=2;
-                    //printf("Gain ökas till 48x.\n");
-                }
-                gain_code++;
-                set_gain(gain_code);
-            }
-        }
-        else if(ch0 > 3000 || data_is_valid < 1) {
-            //printf("Hög ljusnivå, minska gain.\n");
-            if(gain_code > 0) {
-                if(gain_code == 6 || gain_code == 5 || gain_code == 4) {
-                    gain_code-=2;
-                    //printf("Gain minskar till 8x.\n");
-                }
-                gain_code--;
-                set_gain(gain_code);
-            }
-        }
-        sleep(1);
-    }*/
-
-    pthread_t thread;
-    pthread_attr_t attr;
-
-    int mode = 2;
-    int realtime = 0;
-
-    // Argument:
-    // 1 = usleep
-    // 2 = clock_nanosleep
-    // rt = SCHED_FIFO
-
-    if (argc > 1)
-        mode = atoi(argv[1]);
-
-    if (argc > 2 && strcmp(argv[2], "rt") == 0)
-        realtime = 1;
-
-    if (mode != 1 && mode != 2) {
-        printf("Använd: %s 1|2 [rt]\n", argv[0]);
-        return 1;
-    }
-
-    printf("Startar mätning...\n");
-
-    if (mode == 1)
-        printf("Metod: usleep\n");
-    else
-        printf("Metod: clock_nanosleep\n");
-
-    if (realtime)
-        printf("Policy: SCHED_FIFO, prioritet 80\n");
-    else
-        printf("Policy: SCHED_OTHER\n");
-
-    pthread_attr_init(&attr);
-
-    if (realtime) {
-        struct sched_param param = {
-            .sched_priority = 80
-        };
-
-        pthread_attr_setinheritsched(
-            &attr,
-            PTHREAD_EXPLICIT_SCHED
-        );
-
-        pthread_attr_setschedpolicy(
-            &attr,
-            SCHED_FIFO
-        );
-
-        pthread_attr_setschedparam(
-            &attr,
-            &param
-        );
-    }
-
-    int err = pthread_create(
-        &thread,
-        &attr,
-        periodic_task,
-        &mode
-    );
-
-    if (err != 0) {
-        printf("pthread_create: %s\n", strerror(err));
-        pthread_attr_destroy(&attr);
-        return 1;
-    }
-
-    pthread_attr_destroy(&attr);
-
-    pthread_join(thread, NULL);
-
-    print_results();
-
-    printf("\nMain done. Bye.\n");
 
     return 0;
+}
+
+int main(void)
+{
+    // Initiera först trådhanteringens resurser.
+    int error_number = workers_init();
+    if (error_number != 0) {
+        fprintf(stderr, "Kunde inte initiera trådhantering: %s\n",
+                strerror(error_number));
+        return 1;
+    }
+
+    // Initiera sensorn på I2C-adapter 1 (/dev/i2c-1).
+    if (init(1) < 0) {
+        int init_error = errno != 0 ? errno : EIO;
+        fprintf(stderr, "Initiering av LTR-303: %s\n", strerror(init_error));
+        workers_destroy();
+        return 1;
+    }
+
+    puts("Rate Monotonic: producer 80 (100 ms), larm 70 (250 ms), "
+         "consumer 60 (2 s), SCHED_FIFO.");
+    puts("Ange gain som faktor (1, 2, 4, 8, 48 eller 96). Avsluta med q.");
+
+    // Starta trådarna och läs sedan kommandon från användaren.
+    int result = workers_start();
+    if (result != 0) {
+        fprintf(stderr, "Kunde inte starta SCHED_FIFO-trådarna: %s\n",
+                strerror(result));
+    } else if (read_commands() != 0) {
+        result = EIO;
+    }
+
+    // Be alla trådar avsluta och vänta tills de är färdiga.
+    workers_request_stop();
+    int join_error = workers_join();
+    if (join_error != 0) {
+        fprintf(stderr, "Kunde inte joina tråd: %s\n", strerror(join_error));
+        result = join_error;
+    }
+
+    // Stäng av sensorn innan programmet avslutas.
+    if (set_inactive() < 0) {
+        int inactive_error = errno != 0 ? errno : EIO;
+        fprintf(stderr, "Kunde inte sätta sensorn i standby: %s\n",
+                strerror(inactive_error));
+        result = inactive_error;
+    }
+
+    // Visa statistik och sätt felstatus om någon tråd har misslyckats.
+    workers_print_statistics();
+    if (workers_failed() && result == 0) {
+        result = EIO;
+    }
+
+    // Frigör trådhanteringens resurser sist.
+    error_number = workers_destroy();
+    if (error_number != 0) {
+        fprintf(stderr, "Kunde inte frigöra trådhantering: %s\n",
+                strerror(error_number));
+        result = error_number;
+    }
+    return result == 0 ? 0 : 1;
 }

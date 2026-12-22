@@ -13,6 +13,7 @@
 #include <linux/i2c.h>
 #include <i2c/smbus.h>
 
+// init() använder denna globala filbeskrivning för alla I2C-anrop.
 // Fildeskriptorn delas av alla funktioner; -1 betyder att init() inte lyckats.
 static int i2c_fd = -1;
 
@@ -53,6 +54,7 @@ static int32_t write_byte(uint8_t reg, uint8_t value)
     return 0;
 }
 
+// Hämtar ett registervärde och lägger in bitgruppen setting på rätt plats.
 // Ändrar en bitgrupp i ett register utan att skriva över de andra
 // inställningarna som ligger i samma register.
 static int32_t update_bits(uint8_t reg, uint8_t mask, uint8_t shift,
@@ -68,12 +70,14 @@ static int32_t update_bits(uint8_t reg, uint8_t mask, uint8_t shift,
     return write_byte(reg, (uint8_t)(preserved_bits | setting_bits));
 }
 
+// Kombinerar sensorns två byte till ett enda 16-bitars värde.
 // LTR-303 skickar låg byte först; flytta upp high och lägg till low.
 static uint16_t combine_bytes(uint8_t low, uint8_t high)
 {
     return (uint16_t)(((uint16_t)high << 8) | low);//bitshifta vänster 8 steg och OR:a med low
 }
 
+// Läser båda register och kombinerar dem till kanalens råvärde.
 // low_reg och high_reg är kanalens register för låg respektive hög byte.
 // Läs båda och kombinera dem. UINT16_MAX tillsammans med errno != 0
 // betyder att en läsning misslyckades.
@@ -95,6 +99,7 @@ static uint16_t sample_channel(uint8_t low_reg, uint8_t high_reg)
     return combine_bytes((uint8_t)low, (uint8_t)high);
 }
 
+// Öppnar I2C-adaptern, väljer sensorn och aktiverar den med startvärden.
 int32_t init(int adapter_nr)
 {
     // adapter_nr blir suffixet i enhetsnamnet, till exempel 1 -> i2c-1.
@@ -151,16 +156,19 @@ int32_t init(int adapter_nr)
     return 0;
 }
 
+// Sätter sensorns ON-bit i kontrollregistret.
 int32_t set_active(void)
 {
     return update_bits(LTR303_REG_ALS_CONTR, LTR303_ALS_MODE_MASK, 0, 1);
 }
 
+// Tar bort sensorns ON-bit och flyttar sensorn till standby.
 int32_t set_inactive(void)
 {
     return update_bits(LTR303_REG_ALS_CONTR, LTR303_ALS_MODE_MASK, 0, 0);
 }
 
+// Hjälpfunktion som bara tillåter 1 för aktiv och 0 för standby.
 int32_t set_state(int state)
 {
     // De enda tillåtna värdena motsvarar active=1 och standby=0.
@@ -175,6 +183,7 @@ int32_t set_state(int state)
     return -errno;
 }
 
+// Kontrollerar och ändrar gain-fältet i kontrollregistret.
 int32_t set_gain(uint8_t gain)
 {
     if (gain > 7) {
@@ -186,23 +195,24 @@ int32_t set_gain(uint8_t gain)
                        LTR303_ALS_GAIN_MASK, LTR303_ALS_GAIN_SHIFT, gain);
 }
 
+// Läser registerkoden och översätter den till en gain-faktor.
 int32_t get_gain(void)
 {
+    static const int32_t gain_values[8] = {1, 2, 4, 8, 0, 0, 48, 96};
     int32_t gain_code = read_byte(LTR303_REG_ALS_CONTR);
     if (gain_code < 0) {
         return gain_code;
     }
 
     gain_code = (gain_code & LTR303_ALS_GAIN_MASK) >> LTR303_ALS_GAIN_SHIFT;
-    if (gain_code == 0 || gain_code <= 7) {
-        return gain_code;
+    if (gain_values[gain_code] == 0) {
+        errno = EINVAL;
+        return -errno;
     }
-    else {
-            errno = EINVAL;
-            return -errno;
-    }
+    return gain_values[gain_code];
 }
 
+// Returnerar 1 om sensorn har nya giltiga mätdata och annars 0.
 int32_t has_new_data(void)
 {
     // status innehåller både data-ready- och data-invalid-bitarna.
@@ -215,6 +225,7 @@ int32_t has_new_data(void)
            (status & LTR303_STATUS_DATA_INVALID) == 0;
 }
 
+// Kontrollerar om senaste status visar att datan är giltig.
 int32_t data_valid(void)
 {
     // status innehåller både data-ready- och data-invalid-bitarna.
