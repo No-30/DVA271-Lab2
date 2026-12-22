@@ -1,10 +1,10 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -std=c11
+CFLAGS = -Wall -Wextra -std=c11 -pthread
 LIBS = -li2c
 
 TARGET = test
 
-SRC = test.c ltr303.c
+SRC = test.c ltr303.c thread.c
 
 all: $(TARGET)
 

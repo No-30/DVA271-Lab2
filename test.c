@@ -10,6 +10,11 @@
 #include <stdlib.h>
 #include <sys/select.h>
 #include <unistd.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <time.h>
+
+#define NUM_THREADS 10
 
 // Registerkoderna i ordning efter faktisk integrationstid, kortast först.
 static const uint8_t integration_codes[] = {1, 0, 4, 2, 5, 6, 7, 3};
@@ -91,9 +96,44 @@ static int show_sensor_data_continuously(uint8_t measurement_code)
     }
 }
 
+// Funktion som körs av de 10 trådarna
+void *thread_function(void *arg) {
+    int id = *(int *)arg;
+
+    printf("Hello from thread %d!\n", id);
+
+    // Slumpad väntetid mellan 1 och 10 sekunder
+    int sleep_time = 1 + (rand() % 10);
+    sleep(sleep_time);
+
+    printf("Bye from thread %d.\n", id);
+
+    return NULL;
+}
+
+// Funktion för ping-tråden
+void *ping_thread_function(void *arg) {
+    while (1) {
+        printf("Ping thread...\n");
+        sleep(1);
+    }
+
+    return NULL;
+}
+
+
 int main(void)
 {
-    // Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
+    pthread_t threads[NUM_THREADS];
+    pthread_t ping_thread;
+
+    int ids[NUM_THREADS];
+
+    // Starta slumpgeneratorn
+    srand(time(NULL));
+
+    printf("Hello from main!\n");
+    /*// Initieringen öppnar I2C-adaptern och ställer sensorns standardvärden.
     if (init(1) < 0) {
         perror("Initiering av LTR-303");
         return 1;
@@ -153,8 +193,40 @@ int main(void)
             }
         }
         sleep(1);
+    }*/
+
+    // Skapa 10 trådar
+    for (int i = 0; i < NUM_THREADS; i++) {
+        ids[i] = i + 1;
+
+        pthread_create(
+            &threads[i],
+            NULL,
+            thread_function,
+            &ids[i]
+        );
     }
 
+    // Skapa ping-tråden
+    pthread_create(
+        &ping_thread,
+        NULL,
+        ping_thread_function,
+        NULL
+    );
+
+    // Vänta tills alla 10 trådar är klara
+    for (int i = 0; i < NUM_THREADS; i++) {
+        pthread_join(threads[i], NULL);
+    }
+
+    // Avsluta ping-tråden
+    pthread_cancel(ping_thread);
+
+    // Vänta tills ping-tråden har avslutats
+    pthread_join(ping_thread, NULL);
+
+    printf("Main done. Bye.\n");
     
 
     return 0;
