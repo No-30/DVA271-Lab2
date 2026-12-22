@@ -1,20 +1,18 @@
-CC = aarch64-linux-gnu-gcc
-CFLAGS = -O2 -Wall -Wextra
+CC = gcc
+CFLAGS = -Wall -Wextra -std=c11
+LIBS = -li2c
 
 TARGET = test
 
+SRC = test.c ltr303.c
+
 all: $(TARGET)
 
-$(TARGET): test.o ltr303.o
-	$(CC) test.o ltr303.o -o $(TARGET)
-
-test.o: test.c ltr303.h
-	$(CC) $(CFLAGS) -c test.c
-
-ltr303.o: ltr303.c ltr303.h
-	$(CC) $(CFLAGS) -c ltr303.c
+$(TARGET): $(SRC)
+	$(CC) $(CFLAGS) $(SRC) -o $(TARGET) $(LIBS)
 
 clean:
-	rm -f *.o $(TARGET)
+	rm -f $(TARGET)
 
-.PHONY: all clean
+run: $(TARGET)
+	./$(TARGET)
