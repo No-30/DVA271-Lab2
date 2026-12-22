@@ -326,7 +326,6 @@ int main(void)
         ch0 = sample_data_ch0();
         ch1 = sample_data_ch1();
 
-
         if(ch0 < 1000 || ch1 < 1000) {
             if(gain_code < 7) {
                 gain_code++;
@@ -339,9 +338,14 @@ int main(void)
                 set_gain(gain_code);
             }
         }
-        if (show_sensor_data() < 0) {
+        printf("CH0: %d, CH1: %d, Gain: %s\n", ch0, ch1, gain_names[gain_code]);
+        if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
+            perror("Läsning av CH0 eller CH1");
             return 1;
         }
+        /*if (show_sensor_data() < 0) {
+            return 1;
+        }*/
         sleep(1);
     }
 
