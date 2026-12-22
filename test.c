@@ -266,7 +266,7 @@ int main(void)
                 set_gain(gain_code);
             }
         }
-        printf("CH0: %d, CH1: %d, Gain: %s\n", ch0, ch1, gain_names[gain_code-1]);
+        printf("CH0: %d, CH1: %d, Gain: %s\n %d", ch0, ch1, gain_names[gain_code], gain_code);
         if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
             perror("Läsning av CH0 eller CH1");
             return 1;
