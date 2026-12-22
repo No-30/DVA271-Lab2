@@ -251,6 +251,7 @@ int main(void)
             if(gain_code < 7) {
                 if(gain_code == 4) {
                     gain_code++;
+                    printf("Gain ökas till 48x.\n");
                 }
                 gain_code++;
                 set_gain(gain_code);
@@ -261,6 +262,7 @@ int main(void)
             if(gain_code > 0) {
                 if(gain_code == 5) {
                     gain_code--;
+                    printf("Gain minskar till 8x.\n");
                 }
                 gain_code--;
                 set_gain(gain_code);
