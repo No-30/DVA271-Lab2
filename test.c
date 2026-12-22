@@ -259,7 +259,7 @@ int main(void)
                 set_gain(gain_code);
             }
         }
-        else if(ch0 > 3000 || ch1 > 3000 || data_is_valid < 1) {
+        else if(ch0 > 3000 || data_is_valid < 1) {
             //printf("Hög ljusnivå, minska gain.\n");
             if(gain_code > 0) {
                 if(gain_code == 6 || gain_code == 5 || gain_code == 4) {
