@@ -230,12 +230,14 @@ int main(void)
     uint8_t gain_code = 0;
 
     int16_t ch0, ch1;
+    int32_t data_is_valid = 0;
 
     while(1) {
         
         ch0 = sample_data_ch0();
         ch1 = sample_data_ch1();
-        if(data_valid() < 0) {
+        data_is_valid = data_valid();
+        if(data_is_valid < 0) {
             perror("Läsning av CH0 eller CH1");
             return 1;
         }
@@ -257,7 +259,7 @@ int main(void)
                 set_gain(gain_code);
             }
         }
-        else if(ch0 > 3000 || ch1 > 3000) {
+        else if(ch0 > 3000 || ch1 > 3000 || data_is_valid < 1) {
             //printf("Hög ljusnivå, minska gain.\n");
             if(gain_code > 0) {
                 if(gain_code == 6 || gain_code == 5 || gain_code == 4) {
