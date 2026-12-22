@@ -249,7 +249,7 @@ int main(void)
         if(ch0 < 1000 || ch1 < 1000) {
             //printf("Låg ljusnivå, öka gain.\n");
             if(gain_code < 7) {
-                if(gain_code == 4 || gain_code == 5) {
+                if(gain_code == 3 || gain_code == 4) {
                     gain_code++;
                 }
                 gain_code++;
@@ -266,7 +266,7 @@ int main(void)
                 set_gain(gain_code);
             }
         }
-        printf("CH0: %d, CH1: %d, Gain: %s\n", ch0, ch1, gain_names[gain_code]);
+        printf("CH0: %d, CH1: %d, Gain: %s\n", ch0, ch1, gain_names[gain_code-1]);
         if (ch0 == UINT16_MAX || ch1 == UINT16_MAX) {
             perror("Läsning av CH0 eller CH1");
             return 1;
