@@ -64,6 +64,13 @@ int32_t set_gain(uint8_t gain);
 // (-errno).
 int32_t has_new_data(void);
 
+
+//Returnerar 1 om senaste data är giltig, annars 0.
+int32_t data_valid(void);
+
+//Returnerar den gain som den senaste mätningen gjordes med, som faktor (1–96). Läs databladet för att hitta var den informationen finns.
+int32_t get_gain(void);
+
 // Efter init(), när sensorn är aktiv, läser funktionen kanalens två byte
 // och lämnar råvärdet som ett 16-bitars tal. CH1 är IR-känslig. Vid I2C-fel
 // returneras UINT16_MAX och errno sätts; kontrollera errno eftersom 0xffff
