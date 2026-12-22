@@ -1,4 +1,4 @@
-CC := gcc
+.testCC := gcc
 CFLAGS := -Wall -Wextra -std=c11
 CPPFLAGS :=
 LDLIBS := -pthread -li2c
