@@ -141,6 +141,8 @@ int32_t init(int adapter_nr)
         errno = saved_errno;
         return -errno;
     }*/
+
+    set_gain(0);
     return 0;
 }
 
