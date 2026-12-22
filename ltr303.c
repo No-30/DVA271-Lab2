@@ -133,15 +133,14 @@ int32_t init(int adapter_nr)
     }
 
     // Börja i standby och ställ standardvärden: 100 ms, 500 ms och gain 1x.
-    if (configure_defaults() < 0) {
+    /*if (configure_defaults() < 0) {
         // Behåll orsaken till felet när adaptern stängs efter misslyckad init.
         int saved_errno = errno;
         close(i2c_fd);
         i2c_fd = -1;
         errno = saved_errno;
         return -errno;
-    }
-
+    }*/
     return 0;
 }
 
