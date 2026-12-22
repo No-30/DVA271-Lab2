@@ -332,7 +332,7 @@ int main(void)
 
         if(ch0 < 1000 || ch1 < 1000) {
             if(gain_code < 7) {
-                if(gain_code == 3) {
+                if(gain_code == 4) {
                     gain_code += 2;
                 }
                 else{
@@ -342,9 +342,9 @@ int main(void)
                 set_gain(gain_code);
             }
         }
-        if(ch0 > 3000 || ch1 > 3000) {
+        else if(ch0 > 3000 || ch1 > 3000) {
             if(gain_code < 7) {
-                if(gain_code == 5) {
+                if(gain_code == 6) {
                     gain_code -= 2;
                 }
                 else{
